@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EvacuAI — Student Dashboard</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  .page-wrap {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 28px 20px;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 20px;
+  }
+  @media(max-width:720px){ .page-wrap { grid-template-columns: 1fr; } }
+
+  /* Top alert banner */
+  #alert-banner {
+    grid-column: 1 / -1;
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    font-weight: 700;
+    font-size: 15px;
+    display: none;
+    align-items: center;
+    gap: 10px;
+  }
+  #alert-banner.show { display: flex; }
+  #alert-banner.earthquake { background: var(--amber-pale); color: #7a5500; border: 1.5px solid #e6b800; }
+  #alert-banner.flood      { background: var(--blue-pale);  color: #1a3f7a; border: 1.5px solid #4a90d9; }
+  #alert-banner.fire       { background: var(--red-pale);   color: #8c1c0c; border: 1.5px solid var(--red); }
+  #alert-banner.general    { background: var(--green-pale); color: var(--green-dark); border: 1.5px solid var(--green-muted); }
+
+  /* Map placeholder */
+  .map-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    min-height: 460px;
+    height: 460px;
+    align-items: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .map-placeholder {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 40px;
+  }
+  .map-placeholder .map-icon { font-size: 48px; margin-bottom: 10px; }
+  .map-placeholder p { font-size: 13px; }
+
+  /* Stair legend */
+  .stair-legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .stair-dot {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+  .dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+  }
+  .dot-blue { background: #2980b9; }
+  .dot-red  { background: var(--red); }
+
+  /* Send alert form (student) */
+  .type-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .type-btn {
+    padding: 8px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text-sub);
+    transition: all .15s;
+    text-align: center;
+  }
+  .type-btn.active          { border-color: var(--green-mid); background: var(--green-pale); color: var(--green-dark); }
+  .type-btn[data-t=earthquake].active { border-color: #e6b800; background: var(--amber-pale); color: #7a5500; }
+  .type-btn[data-t=flood].active      { border-color: #4a90d9; background: var(--blue-pale);  color: #1a3f7a; }
+  .type-btn[data-t=fire].active       { border-color: var(--red);   background: var(--red-pale);   color: #8c1c0c; }
+
+  /* Safe button */
+  .safe-section {
+    text-align: center;
+    padding: 16px;
+    background: var(--green-pale);
+    border-radius: var(--radius);
+    border: 1.5px solid var(--green-muted);
+    margin-top: 8px;
+  }
+  .safe-section p { font-size: 13px; color: var(--text-sub); margin-bottom: 10px; }
+
+  /* Alert feed */
+  #feed-wrap { max-height: 320px; overflow-y: auto; }
+  .refresh-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="navbar-logo">🛡️</div>
+    <div>
+      <div class="navbar-title">EvacuAI</div>
+      <div class="navbar-subtitle">Cebu Evacuation System</div>
+    </div>
+  </div>
+  <div class="navbar-links">
+    <span style="font-size:13px;color:var(--text-muted)">👤 {{ name }}</span>
+    <span class="badge badge-student">Student</span>
+    <button class="btn btn-ghost btn-sm" onclick="doLogout()">Log out</button>
+  </div>
+</nav>
+
+<!-- Emergency banner (auto-shown for latest alert) -->
+<div id="alert-banner">
+  <span id="banner-icon">⚠️</span>
+  <span id="banner-text">No active alerts.</span>
+</div>
+
+<!-- Main layout -->
+<div class="page-wrap">
+
+  <!-- LEFT: Campus map -->
+  <div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">🗺️ Campus Evacuation Map</div>
+      <div class="stair-legend">
+        <div class="stair-dot"><div class="dot dot-blue"></div> Passable stairs</div>
+        <div class="stair-dot"><div class="dot dot-red"></div>  Blocked stairs</div>
+      </div>
+      <div class="map-wrap" id="map-container">
+        <!-- Try loading map.svg directly; onerror shows placeholder -->
+        <object id="map-obj"
+          data="/static/map.svg"
+          type="image/svg+xml"
+          style="width:100%;height:460px;min-height:460px;display:block;border:none;"
+          onerror="this.style.display='none';document.getElementById('map-fallback').style.display='flex';">
+        </object>
+        <div id="map-fallback" class="map-placeholder" style="display:none;">
+          <div class="map-icon">🏫</div>
+          <p><strong>Campus map not found.</strong></p>
+          <p style="margin-top:6px;">Make sure the file is named exactly <code>map.svg</code> and placed inside <code>evacuai/static/</code></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Student sends alert -->
+    <div class="card">
+      <div class="card-title">📢 Report Danger / Send Alert</div>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">Warn other students and notify admin about a hazard.</p>
+
+      <div class="type-grid">
+        <button class="type-btn active" data-t="general"    onclick="setType('general')">📢 General</button>
+        <button class="type-btn"        data-t="earthquake" onclick="setType('earthquake')">🟡 Earthquake</button>
+        <button class="type-btn"        data-t="flood"      onclick="setType('flood')">🔵 Flood</button>
+        <button class="type-btn"        data-t="fire"       onclick="setType('fire')">🔴 Fire</button>
+      </div>
+
+      <div class="form-group">
+        <label>Location</label>
+        <input type="text" id="s-location" placeholder="e.g. Building A, 3rd floor stairwell">
+      </div>
+      <div class="form-group">
+        <label>Details</label>
+        <textarea id="s-detail" placeholder="Describe the hazard or situation…"></textarea>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="sendStudentAlert()">Send Alert to Everyone</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Alert feed + safe -->
+  <div>
+    <!-- Alert feed -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">🚨 Live Alerts</div>
+      <div class="refresh-row">
+        <span class="live-dot"></span>
+        Auto-refreshing every 5 seconds
+      </div>
+      <div id="feed-wrap">
+        <div class="empty">Loading alerts…</div>
+      </div>
+    </div>
+
+    <!-- Mark safe -->
+    <div class="card">
+      <div class="card-title">✅ Safety Status</div>
+      <div class="safe-section">
+        <p>After evacuating, confirm you are safe so admins can track everyone.</p>
+        <button class="btn btn-primary btn-full" id="safe-btn" onclick="markSafe()">✅ I am Safe</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+let alertType = 'general';
+let markedSafe = false;
+
+function setType(t) {
+  alertType = t;
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.t === t);
+  });
+}
+
+function toast(msg, isError=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (isError ? ' error' : '');
+  setTimeout(() => el.className = '', 3000);
+}
+
+async function doLogout() {
+  await fetch('/api/logout', { method:'POST' });
+  window.location = '/';
+}
+
+// ── Alert feed (polling) ──────────────────────────────────────────────────
+const icons = { earthquake:'🟡', flood:'🔵', fire:'🔴', general:'📢' };
+
+async function fetchAlerts() {
+  const res  = await fetch('/api/alerts');
+  const list = await res.json();
+  const wrap = document.getElementById('feed-wrap');
+
+  if (!list.length) {
+    wrap.innerHTML = '<div class="empty">No alerts yet.</div>';
+    hideBanner();
+    return;
+  }
+
+  // Show top banner for latest alert
+  showBanner(list[0]);
+
+  wrap.innerHTML = list.map(a => `
+    <div class="alert-item ${a.type}">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="badge badge-${a.type}">${a.type.toUpperCase()}</span>
+        <span class="badge badge-${a.sender_role}">${a.sender_role}</span>
+      </div>
+      <div class="alert-message">${icons[a.type]||'📢'} ${escHtml(a.message)}</div>
+      <div class="alert-meta">From: ${escHtml(a.sender)} · ${a.created_at}</div>
+    </div>
+  `).join('');
+}
+
+function showBanner(a) {
+  const b = document.getElementById('alert-banner');
+  const icons2 = { earthquake:'⚠️🟡', flood:'⚠️🔵', fire:'⚠️🔴', general:'📢' };
+  document.getElementById('banner-icon').textContent = icons2[a.type] || '⚠️';
+  document.getElementById('banner-text').textContent = `${a.type.toUpperCase()}: ${a.message}`;
+  b.className = `show ${a.type}`;
+}
+function hideBanner() {
+  document.getElementById('alert-banner').className = '';
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// Start polling
+fetchAlerts();
+setInterval(fetchAlerts, 5000);
+
+// ── Student sends alert ──────────────────────────────────────────────────
+async function sendStudentAlert() {
+  const location = document.getElementById('s-location').value.trim();
+  const detail   = document.getElementById('s-detail').value.trim();
+  if (!location) return toast('Please enter a location.', true);
+
+  const message = detail ? `[${location}] ${detail}` : `Hazard reported at: ${location}`;
+  const res = await fetch('/api/alerts', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ type: alertType, message })
+  });
+  const data = await res.json();
+  if (!res.ok) return toast(data.error, true);
+
+  toast('Alert sent to all users!');
+  document.getElementById('s-location').value = '';
+  document.getElementById('s-detail').value = '';
+  fetchAlerts();
+}
+
+// ── Mark safe ────────────────────────────────────────────────────────────
+async function markSafe() {
+  if (markedSafe) return;
+  const res  = await fetch('/api/safe', { method:'POST' });
+  const data = await res.json();
+  if (!res.ok) return toast(data.error, true);
+
+  markedSafe = true;
+  const btn  = document.getElementById('safe-btn');
+  btn.textContent = '✅ Marked as Safe';
+  btn.disabled = true;
+  btn.style.opacity = '.7';
+  toast('You have been marked as safe. Stay calm.');
+}
+
+// ── Verify map loaded (object element doesn't always fire onerror reliably) ──
+window.addEventListener('load', () => {
+  const obj = document.getElementById('map-obj');
+  try {
+    const doc = obj.contentDocument;
+    if (!doc || !doc.documentElement || doc.documentElement.tagName === 'parsererror') {
+      throw new Error('bad svg');
+    }
+  } catch(e) {
+    obj.style.display = 'none';
+    document.getElementById('map-fallback').style.display = 'flex';
+  }
+});
+</script>
+</body>
+</html>

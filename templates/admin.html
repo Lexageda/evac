@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EvacuAI — Admin Dashboard</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  .page-wrap {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 28px 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media(max-width:720px){ .page-wrap { grid-template-columns: 1fr; } }
+
+  .full-col { grid-column: 1 / -1; }
+
+  /* Stat cards */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 6px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    text-align: center;
+  }
+  .stat-card .num  { font-size: 28px; font-weight: 800; color: var(--green-dark); }
+  .stat-card .lbl  { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Disaster type buttons */
+  .disaster-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .disaster-btn {
+    padding: 12px 10px;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    background: transparent;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: center;
+  }
+  .disaster-btn:hover { opacity: .85; }
+  .disaster-btn.active { color: #fff; }
+  .disaster-btn[data-t=earthquake].active { background: #b7770d; border-color: #b7770d; }
+  .disaster-btn[data-t=flood].active      { background: var(--blue); border-color: var(--blue); }
+  .disaster-btn[data-t=fire].active       { background: var(--red);  border-color: var(--red);  }
+  .disaster-btn[data-t=general].active    { background: var(--green-mid); border-color: var(--green-mid); }
+
+  /* Alert history feed */
+  #admin-feed { max-height: 320px; overflow-y: auto; }
+
+  /* Student reports table */
+  .report-list { max-height: 260px; overflow-y: auto; }
+  .report-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    align-items: start;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .report-item:last-child { border-bottom: none; }
+
+  /* Safety list */
+  .safety-list { max-height: 260px; overflow-y: auto; }
+  .safety-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .safety-row:last-child { border-bottom: none; }
+
+  /* Refresh row */
+  .refresh-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+
+  /* Map editor stub */
+  .path-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .path-row:last-child { border-bottom: none; }
+  .toggle-switch {
+    position: relative;
+    width: 44px; height: 24px;
+    display: inline-block;
+  }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider {
+    position: absolute; inset: 0;
+    background: var(--red);
+    border-radius: 24px;
+    cursor: pointer;
+    transition: background .2s;
+  }
+  .toggle-slider:before {
+    content: '';
+    position: absolute;
+    width: 18px; height: 18px;
+    left: 3px; top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform .2s;
+  }
+  .toggle-switch input:checked + .toggle-slider { background: #2980b9; }
+  .toggle-switch input:checked + .toggle-slider:before { transform: translateX(20px); }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="navbar-logo">🛡️</div>
+    <div>
+      <div class="navbar-title">EvacuAI</div>
+      <div class="navbar-subtitle">Cebu Evacuation System</div>
+    </div>
+  </div>
+  <div class="navbar-links">
+    <span style="font-size:13px;color:var(--text-muted)">👤 {{ name }}</span>
+    <span class="badge badge-admin">Admin</span>
+    <button class="btn btn-ghost btn-sm" onclick="doLogout()">Log out</button>
+  </div>
+</nav>
+
+<div class="page-wrap">
+
+  <!-- Stat row -->
+  <div class="full-col">
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="num" id="stat-total">—</div>
+        <div class="lbl">Total Students</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" id="stat-safe" style="color:#1a7a3c;">—</div>
+        <div class="lbl">Marked Safe</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" id="stat-reports" style="color:var(--red);">—</div>
+        <div class="lbl">Hazard Reports</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEFT: Send alert -->
+  <div>
+    <div class="card">
+      <div class="card-title">📡 Send Disaster Alert</div>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">
+        Broadcasts immediately to all logged-in students.
+      </p>
+
+      <div class="disaster-grid">
+        <button class="disaster-btn active" data-t="general"    onclick="setDisaster('general')">📢 General</button>
+        <button class="disaster-btn"        data-t="earthquake" onclick="setDisaster('earthquake')">🟡 Earthquake</button>
+        <button class="disaster-btn"        data-t="flood"      onclick="setDisaster('flood')">🔵 Flood</button>
+        <button class="disaster-btn"        data-t="fire"       onclick="setDisaster('fire')">🔴 Fire</button>
+      </div>
+
+      <div class="form-group">
+        <label>Alert message</label>
+        <textarea id="alert-msg" placeholder="Describe the situation, evacuation route, or instructions…" style="min-height:90px;"></textarea>
+      </div>
+      <button class="btn btn-danger btn-full" onclick="sendAlert()">🚨 Broadcast Alert Now</button>
+    </div>
+
+    <!-- Alert history -->
+    <div class="card" style="margin-top:16px;">
+      <div class="card-title">📋 Alert History</div>
+      <div class="refresh-row">
+        <span class="live-dot"></span> Live — refreshes every 5 s
+      </div>
+      <div id="admin-feed"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Map editor + reports + safety -->
+  <div style="display:flex;flex-direction:column;gap:16px;">
+
+    <!-- Map path editor -->
+    <div class="card">
+      <div class="card-title">🗺️ Stair / Path Status</div>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:10px;">Toggle stairs blue (passable) or red (blocked). Students see this live.</p>
+      <div id="path-editor">
+        <!-- Generated by JS -->
+      </div>
+    </div>
+
+    <!-- Student reports -->
+    <div class="card">
+      <div class="card-title">⚠️ Student Hazard Reports</div>
+      <div class="refresh-row">
+        <span class="live-dot"></span> Auto-refresh
+      </div>
+      <div class="report-list" id="report-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Safety monitor -->
+    <div class="card">
+      <div class="card-title">✅ Student Safety Monitor</div>
+      <div class="refresh-row">
+        <span class="live-dot"></span> Auto-refresh
+      </div>
+      <div class="safety-list" id="safety-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+let disasterType = 'general';
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function toast(msg, isError=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (isError ? ' error' : '');
+  setTimeout(() => el.className = '', 3000);
+}
+async function doLogout() {
+  await fetch('/api/logout', { method:'POST' });
+  window.location = '/';
+}
+
+// ── Disaster type selector ────────────────────────────────────────────────
+function setDisaster(t) {
+  disasterType = t;
+  document.querySelectorAll('.disaster-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.t === t);
+  });
+}
+
+// ── Send alert ────────────────────────────────────────────────────────────
+async function sendAlert() {
+  const msg = document.getElementById('alert-msg').value.trim();
+  if (!msg) return toast('Please enter a message.', true);
+
+  const res  = await fetch('/api/alerts', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ type: disasterType, message: msg })
+  });
+  const data = await res.json();
+  if (!res.ok) return toast(data.error, true);
+
+  toast('Alert broadcast to all students!');
+  document.getElementById('alert-msg').value = '';
+  fetchAlerts();
+}
+
+// ── Alert feed ────────────────────────────────────────────────────────────
+const typeIcon = { earthquake:'🟡', flood:'🔵', fire:'🔴', general:'📢' };
+
+async function fetchAlerts() {
+  const res  = await fetch('/api/alerts');
+  const list = await res.json();
+  const wrap = document.getElementById('admin-feed');
+  if (!list.length) { wrap.innerHTML = '<div class="empty">No alerts sent yet.</div>'; return; }
+  wrap.innerHTML = list.map(a => `
+    <div class="alert-item ${escHtml(a.type)}">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="badge badge-${escHtml(a.type)}">${escHtml(a.type).toUpperCase()}</span>
+        <span class="badge badge-${escHtml(a.sender_role)}">${escHtml(a.sender_role)}</span>
+      </div>
+      <div class="alert-message">${typeIcon[a.type]||'📢'} ${escHtml(a.message)}</div>
+      <div class="alert-meta">From: ${escHtml(a.sender)} · ${escHtml(a.created_at)}</div>
+    </div>
+  `).join('');
+}
+
+// ── Student reports ───────────────────────────────────────────────────────
+async function fetchReports() {
+  const res  = await fetch('/api/reports');
+  const list = await res.json();
+  const wrap = document.getElementById('report-list');
+  if (!list.length) { wrap.innerHTML = '<div class="empty">No reports yet.</div>'; return; }
+  wrap.innerHTML = list.map(r => `
+    <div class="report-item">
+      <div>⚠️</div>
+      <div>
+        <strong>${escHtml(r.student_name)}</strong>
+        <div style="color:var(--text-muted)">${escHtml(r.location)}</div>
+        <div>${escHtml(r.detail||'')}</div>
+      </div>
+      <div style="color:var(--text-muted);font-size:11px;white-space:nowrap;">${escHtml(r.created_at.slice(11,16))}</div>
+    </div>
+  `).join('');
+}
+
+// ── Safety monitor ────────────────────────────────────────────────────────
+async function fetchSafety() {
+  const res  = await fetch('/api/safety');
+  const list = await res.json();
+  const wrap = document.getElementById('safety-list');
+
+  const safe  = list.filter(s => s.is_safe).length;
+  const total = list.length;
+  document.getElementById('stat-total').textContent   = total;
+  document.getElementById('stat-safe').textContent    = safe;
+
+  if (!list.length) { wrap.innerHTML = '<div class="empty">No students registered yet.</div>'; return; }
+  wrap.innerHTML = list.map(s => `
+    <div class="safety-row">
+      <div>👤 ${escHtml(s.name)}</div>
+      <span class="badge ${s.is_safe ? 'badge-safe' : 'badge-unsafe'}">
+        ${s.is_safe ? '✅ Safe' : '⏳ Unknown'}
+      </span>
+    </div>
+  `).join('');
+}
+
+// ── Report count ──────────────────────────────────────────────────────────
+async function fetchReportCount() {
+  const res  = await fetch('/api/reports');
+  const list = await res.json();
+  document.getElementById('stat-reports').textContent = list.length;
+}
+
+// ── Map path editor (mock paths — replace IDs with real SVG element IDs) ──
+const PATHS = [
+  { id:'stair-a1', label:'Building A — Stair 1' },
+  { id:'stair-a2', label:'Building A — Stair 2' },
+  { id:'stair-b1', label:'Building B — Main stair' },
+  { id:'stair-b2', label:'Building B — Fire exit' },
+  { id:'exit-main', label:'Main campus exit' },
+];
+const pathState = {};
+
+function buildPathEditor() {
+  const el = document.getElementById('path-editor');
+  el.innerHTML = PATHS.map(p => {
+    pathState[p.id] = true; // default passable
+    return `
+    <div class="path-row">
+      <div>
+        <div style="font-weight:600;">${escHtml(p.label)}</div>
+        <div id="lbl-${p.id}" style="font-size:11px;color:#2980b9;">🔵 Passable</div>
+      </div>
+      <label class="toggle-switch" title="Toggle passable/blocked">
+        <input type="checkbox" checked onchange="togglePath('${p.id}', this.checked)">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>`;
+  }).join('');
+}
+
+function togglePath(id, passable) {
+  pathState[id] = passable;
+  const lbl = document.getElementById('lbl-'+id);
+  lbl.style.color = passable ? '#2980b9' : 'var(--red)';
+  lbl.textContent  = passable ? '🔵 Passable' : '🔴 Blocked';
+  toast(`${id}: marked ${passable ? 'passable' : 'blocked'}`);
+}
+
+// ── Poll everything ───────────────────────────────────────────────────────
+function refreshAll() {
+  fetchAlerts();
+  fetchReports();
+  fetchSafety();
+  fetchReportCount();
+}
+
+buildPathEditor();
+refreshAll();
+setInterval(refreshAll, 5000);
+</script>
+</body>
+</html>

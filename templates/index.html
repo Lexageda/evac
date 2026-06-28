@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EvacuAI — Cebu Evacuation System</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* Navbar */
+  .nav-links a { color: var(--text); text-decoration: none; font-size: 14px; margin-left: 24px; }
+  .nav-links a:hover { color: var(--green-mid); }
+
+  /* Hero bg */
+  .hero-bg {
+    flex: 1;
+    background: var(--green-pale);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+
+  /* Auth card */
+  .auth-card {
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+    padding: 36px 32px;
+    width: 100%;
+    max-width: 440px;
+  }
+  .auth-card h2 { font-size: 26px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+  .auth-card .subtitle { font-size: 14px; color: var(--text-muted); margin-bottom: 22px; }
+
+  /* Role toggle */
+  .role-toggle { display: flex; gap: 10px; margin-bottom: 18px; }
+  .role-btn {
+    flex: 1;
+    padding: 9px;
+    border-radius: var(--radius);
+    border: 1.5px solid var(--border);
+    background: transparent;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text-sub);
+    transition: all .15s;
+  }
+  .role-btn.active { background: var(--green-mid); color: #fff; border-color: var(--green-mid); }
+  .role-btn.admin-btn.active { background: var(--green-pale); color: var(--green-dark); border-color: var(--green-muted); }
+
+  /* Tab switcher */
+  .tab-bar { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 22px; }
+  .tab {
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all .15s;
+  }
+  .tab.active { color: var(--green-mid); border-bottom-color: var(--green-mid); }
+
+  /* Form panels */
+  .form-panel { display: none; }
+  .form-panel.active { display: block; }
+
+  .already { font-size: 13px; color: var(--text-muted); margin-top: 14px; text-align: center; }
+  .already a { color: var(--green-mid); font-weight: 600; cursor: pointer; text-decoration: none; }
+
+  #msg { font-size: 13px; margin-bottom: 12px; padding: 9px 12px; border-radius: 8px; display: none; }
+  #msg.success { background: var(--green-pale); color: var(--green-dark); }
+  #msg.error   { background: var(--red-pale);   color: var(--red); }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="navbar-logo">🛡️</div>
+    <div>
+      <div class="navbar-title">EvacuAI</div>
+      <div class="navbar-subtitle">Cebu Evacuation System</div>
+    </div>
+  </div>
+  <div class="nav-links">
+    <a href="#">Home</a>
+    <a href="#">Map</a>
+    <a href="#">Dashboard</a>
+    <a href="#" id="nav-login-link">Login</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<div class="hero-bg">
+  <div class="auth-card">
+
+    <!-- Tab bar -->
+    <div class="tab-bar">
+      <div class="tab active" id="tab-login"    onclick="switchTab('login')">Login</div>
+      <div class="tab"        id="tab-register" onclick="switchTab('register')">Register</div>
+    </div>
+
+    <!-- Message -->
+    <div id="msg"></div>
+
+    <!-- LOGIN panel -->
+    <div class="form-panel active" id="panel-login">
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="your@email.com">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="••••••••">
+      </div>
+      <button class="btn btn-primary btn-full" onclick="doLogin()">Log In</button>
+      <p class="already">No account? <a onclick="switchTab('register')">Register here</a></p>
+    </div>
+
+    <!-- REGISTER panel -->
+    <div class="form-panel" id="panel-register">
+      <h2>Register</h2>
+      <p class="subtitle">Create a user or admin account.</p>
+
+      <div class="form-group">
+        <input type="text" id="reg-name" placeholder="Full name">
+      </div>
+      <div class="form-group">
+        <input type="email" id="reg-email" placeholder="Email">
+      </div>
+      <div class="form-group">
+        <input type="password" id="reg-password" placeholder="Password">
+      </div>
+
+      <!-- Role buttons matching screenshot -->
+      <div class="role-toggle">
+        <button class="role-btn active" id="btn-user"  onclick="setRole('student')">Register as User</button>
+        <button class="role-btn admin-btn" id="btn-admin" onclick="setRole('admin')">Register as Admin</button>
+      </div>
+
+      <button class="btn btn-primary btn-full" onclick="doRegister()">Create Account</button>
+      <p class="already">Already registered? <a onclick="switchTab('login')">Login</a></p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let selectedRole = 'student';
+
+function switchTab(tab) {
+  document.getElementById('panel-login').classList.toggle('active', tab === 'login');
+  document.getElementById('panel-register').classList.toggle('active', tab === 'register');
+  document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+  document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+  clearMsg();
+}
+
+function setRole(role) {
+  selectedRole = role;
+  document.getElementById('btn-user').classList.toggle('active',  role === 'student');
+  document.getElementById('btn-admin').classList.toggle('active', role === 'admin');
+}
+
+function showMsg(text, type) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.className = type;
+  el.style.display = 'block';
+}
+function clearMsg() {
+  const el = document.getElementById('msg');
+  el.style.display = 'none';
+}
+
+async function doLogin() {
+  clearMsg();
+  const email = document.getElementById('login-email').value.trim();
+  const pw    = document.getElementById('login-password').value;
+  if (!email || !pw) return showMsg('Please fill in all fields.', 'error');
+
+  const res  = await fetch('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ email, password: pw })
+  });
+  const data = await res.json();
+  if (!res.ok) return showMsg(data.error, 'error');
+
+  showMsg(`Welcome, ${data.name}! Redirecting…`, 'success');
+  setTimeout(() => { window.location = data.role === 'admin' ? '/admin' : '/student'; }, 800);
+}
+
+async function doRegister() {
+  clearMsg();
+  const name  = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pw    = document.getElementById('reg-password').value;
+  if (!name || !email || !pw) return showMsg('Please fill in all fields.', 'error');
+
+  const res  = await fetch('/api/register', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ name, email, password: pw, role: selectedRole })
+  });
+  const data = await res.json();
+  if (!res.ok) return showMsg(data.error, 'error');
+
+  showMsg(data.message, 'success');
+  setTimeout(() => switchTab('login'), 1200);
+}
+</script>
+</body>
+</html>
